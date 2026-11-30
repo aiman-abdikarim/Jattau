@@ -4,6 +4,9 @@ import { tokenize, textHTML, hintHTML, blankHTML, norm, isStopWord, makeChunks, 
 import { esc, icons, fmtDuration, vibrate, shuffle, seeded, confetti, pct } from './ui.js';
 import { MODES, LEVELS, starsFor, accOf } from './modes.js';
 import { t as tr } from './i18n.js';
+import { speak, stopSpeak, pauseSpeak, resumeSpeak } from './tts.js';
+import { READING_BEDS, readingBed, setReadingBed } from './music.js';
+import { playSfx, sfxEnabled, toggleSfx } from './sfx.js';
 
 export function renderPlay(view, id, mode) {
   const text = getText(id);
@@ -16,6 +19,7 @@ export function renderPlay(view, id, mode) {
     <div class="play-top glass">
       <a class="icon-btn" href="#/reader/${id}" aria-label="${tr('Выйти')}">${icons.close}</a>
       <div class="play-title"><span>${md.icon} ${md.level ? `${tr('Уровень {n}', { n: md.level })} · ` : ''}${esc(md.name)} — ${esc(text.title)}</span><div class="progress"><i id="pbar"></i></div></div>
+      <button type="button" class="icon-btn sfx-btn" id="sfx"></button>
       <div class="score-pill" id="score">✓ 0</div>
     </div>
     <div class="stage glass reading" id="stage"></div>
@@ -23,6 +27,7 @@ export function renderPlay(view, id, mode) {
   </section>`;
 
   const $score = view.querySelector('#score');
+  bindSfxToggle(view.querySelector('#sfx'));
   const ctx = {
     id, text, tokens, mode, view,
     marks: text.marks || {},
@@ -57,7 +62,7 @@ export function renderPlay(view, id, mode) {
   return () => {
     ctx.timers.forEach(clearTimeout);
     ctx.cleanups.forEach((f) => f());
-    try { speechSynthesis.cancel(); } catch {}
+    stopSpeak();
   };
 }
 
@@ -71,20 +76,150 @@ function getTargets(ctx) {
 
 const scrollToEl = (el) => el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
+function bindSfxToggle(btn) {
+  const paint = () => {
+    const on = sfxEnabled();
+    btn.classList.toggle('is-off', !on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', tr(on ? 'Выключить звук' : 'Включить звук'));
+    btn.title = tr(on ? 'Звук включён' : 'Звук выключен');
+    btn.innerHTML = on ? icons.speaker : icons.speakerOff;
+  };
+  paint();
+  btn.onclick = () => {
+    const on = toggleSfx();
+    paint();
+    if (on) playSfx('ok');
+  };
+}
+
+function clearSpoken(stage) {
+  stage.querySelectorAll('.w.is-read, .w.is-current').forEach((el) => {
+    el.classList.remove('is-read', 'is-current');
+  });
+}
+
+function markSpoken(stage, tokens, phrase) {
+  let pos = 0;
+  let current = null;
+  for (const token of tokens) {
+    const next = pos + token.v.length;
+    if (token.t === 'word') {
+      const el = stage.querySelector(`.w[data-i="${token.i}"]`);
+      if (el) {
+        const overlaps = next > phrase.start && pos < phrase.end;
+        el.classList.toggle('is-current', overlaps);
+        el.classList.toggle('is-read', next <= phrase.start);
+        if (overlaps && !current) current = el;
+      }
+    }
+    pos = next;
+  }
+  current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
 function ttsButton(ctx) {
-  if (!('speechSynthesis' in window)) return '';
   ctx.later(() => {
-    const b = ctx.controls.querySelector('#tts');
-    if (!b) return;
-    b.onclick = () => {
-      if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
-      const u = new SpeechSynthesisUtterance(ctx.text.content);
-      u.lang = speechLang(ctx.text.content);
-      u.rate = 0.92;
-      speechSynthesis.speak(u);
+    const root = ctx.controls.querySelector('#tts');
+    const toggle = root?.querySelector('#tts-toggle');
+    const stop = root?.querySelector('#tts-stop');
+    if (!toggle || !stop) return;
+    const idleLabel = toggle.innerHTML;
+    let phase = 'idle';
+    const paint = (progress) => {
+      stop.hidden = phase === 'idle';
+      if (phase === 'loading') {
+        const pct = progress == null ? '' : ` ${Math.round(progress * 100)}%`;
+        toggle.textContent = `${tr('Загружаем голос…')}${pct}`;
+      } else if (phase === 'preparing') {
+        toggle.textContent = tr('Готовим голос…');
+      } else if (phase === 'speaking') {
+        toggle.innerHTML = `${icons.pause} ${tr('Пауза')}`;
+      } else if (phase === 'paused') {
+        toggle.innerHTML = `${icons.play} ${tr('Продолжить')}`;
+      } else {
+        toggle.innerHTML = idleLabel;
+      }
     };
+    const onState = (state) => {
+      phase = state.phase;
+      if (state.phrase) markSpoken(ctx.stage, ctx.tokens, state.phrase);
+      if (state.phase === 'idle') clearSpoken(ctx.stage);
+      paint(state.progress);
+    };
+    toggle.onclick = () => {
+      if (phase === 'speaking') { pauseSpeak(); return; }
+      if (phase === 'paused') { resumeSpeak(); return; }
+      if (phase === 'loading' || phase === 'preparing') return;
+      speak(ctx.text.content, { lang: speechLang(ctx.text.content), onState });
+      phase = 'preparing';
+      paint();
+    };
+    stop.onclick = () => stopSpeak();
+    bindBedMenu(ctx, root.querySelector('#bed'));
   }, 0);
-  return `<button class="btn btn-ghost" id="tts">${icons.speaker} ${tr('Озвучить')}</button>`;
+  return `<div class="tts-player" id="tts">
+    <button class="btn btn-ghost" id="tts-toggle">${icons.speaker} ${tr('Озвучить')}</button>
+    <button class="btn btn-ghost" id="tts-stop" hidden>${icons.stop} ${tr('Стоп')}</button>
+    ${bedMenu()}
+  </div>`;
+}
+
+function bedMenu() {
+  const current = readingBed();
+  const name = READING_BEDS.find((bed) => bed.id === current)?.name || 'Спокойная';
+  const items = READING_BEDS.map((bed) => `<li role="none">
+    <button type="button" role="option" data-bed="${bed.id}" aria-selected="${bed.id === current}">${tr(bed.name)}</button>
+  </li>`).join('');
+  return `<div class="bed-menu" id="bed">
+    <button type="button" class="btn btn-ghost btn-sm" id="bed-toggle" aria-haspopup="listbox" aria-expanded="false" aria-controls="bed-list" aria-label="${tr('Фон')}: ${tr(name)}">${tr(name)}</button>
+    <ul class="bed-list" id="bed-list" role="listbox" aria-label="${tr('Фон')}" hidden>${items}</ul>
+  </div>`;
+}
+
+function bindBedMenu(ctx, root) {
+  const toggle = root?.querySelector('#bed-toggle');
+  const list = root?.querySelector('#bed-list');
+  if (!toggle || !list) return;
+  let open = false;
+  const paint = () => {
+    const current = readingBed();
+    const name = READING_BEDS.find((bed) => bed.id === current)?.name || 'Спокойная';
+    toggle.textContent = tr(name);
+    toggle.setAttribute('aria-label', `${tr('Фон')}: ${tr(name)}`);
+    toggle.setAttribute('aria-expanded', String(open));
+    list.hidden = !open;
+    list.querySelectorAll('[data-bed]').forEach((btn) => {
+      btn.setAttribute('aria-selected', String(btn.dataset.bed === current));
+    });
+  };
+  toggle.onclick = (ev) => {
+    ev.stopPropagation();
+    open = !open;
+    paint();
+  };
+  list.onclick = (ev) => {
+    const btn = ev.target.closest('[data-bed]');
+    if (!btn) return;
+    ev.stopPropagation();
+    setReadingBed(btn.dataset.bed);
+    open = false;
+    paint();
+  };
+  const close = () => {
+    if (!open) return;
+    open = false;
+    paint();
+  };
+  const onDoc = (ev) => { if (!root.contains(ev.target)) close(); };
+  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  document.addEventListener('click', onDoc);
+  document.addEventListener('keydown', onKey);
+  ctx.cleanups.push(() => {
+    document.removeEventListener('click', onDoc);
+    document.removeEventListener('keydown', onKey);
+  });
+  paint();
 }
 
 // ---------- reader levels ----------
@@ -95,7 +230,7 @@ function levelPlayer(level) {
     ctx.progress((level - 1) / 4);
 
     if (level === 1) {
-      ctx.stage.innerHTML = textHTML(tokens, (t) => `<span class="w">${esc(t.v)}</span>`);
+      ctx.stage.innerHTML = textHTML(tokens, (t) => `<span class="w" data-i="${t.i}">${esc(t.v)}</span>`);
       ctx.paintScore('📖');
       ctx.controls.innerHTML = `
         <p class="prompt">${tr('Прочитайте текст внимательно, можно вслух')}</p>
@@ -116,7 +251,7 @@ function levelPlayer(level) {
 
     const cover = (i) => (marks[i] ? hintHTML(marks[i], tokens[i].v) : blankHTML(tokens[i].v));
     ctx.stage.innerHTML = textHTML(tokens, (t) =>
-      hidden.has(t.i) ? `<button class="w hole" data-i="${t.i}" aria-label="${tr('Показать слово')}">${cover(t.i)}</button>` : `<span class="w">${esc(t.v)}</span>`);
+      hidden.has(t.i) ? `<button class="w hole" data-i="${t.i}" aria-label="${tr('Показать слово')}">${cover(t.i)}</button>` : `<span class="w" data-i="${t.i}">${esc(t.v)}</span>`);
 
     const peeked = new Set();
     const tips = {
@@ -142,6 +277,7 @@ function levelPlayer(level) {
       el.classList.toggle('peek', open);
       el.classList.toggle('peeked', !open && peeked.has(i));
       el.innerHTML = open ? esc(tokens[i].v) : cover(i);
+      playSfx(open ? 'tap' : 'hide');
       if (open && !peeked.has(i)) {
         peeked.add(i);
         $peeks.textContent = tr('Подсмотрено: {a} из {b}', { a: peeked.size, b: holes.length });
@@ -163,6 +299,7 @@ function levelPlayer(level) {
         el.innerHTML = revealedAll ? esc(tokens[i].v) : cover(i);
       });
       ctx.controls.querySelector('#all').innerHTML = revealedAll ? `${icons.eye} ${tr('Скрыть все')}` : `${icons.eye} ${tr('Показать все')}`;
+      playSfx(revealedAll ? 'show' : 'cover');
     };
     ctx.controls.querySelector('#done').onclick = () => {
       for (const i of holes) ctx.result(i, !peeked.has(i));
@@ -233,6 +370,7 @@ function quiz(ctx) {
       locked = true;
       b.classList.add('right');
       if (!missed) ctx.result(i, true);
+      playSfx(missed ? 'almost' : 'ok', ctx.combo);
       solveSlot(slot(i), ctx.tokens[i].v, missed);
       k++;
       ctx.later(step, 650);
@@ -240,6 +378,7 @@ function quiz(ctx) {
       b.classList.add('wrong');
       b.disabled = true;
       ctx.buzz();
+      playSfx('bad');
       if (!missed) { missed = true; ctx.result(i, false); }
     }
   });
@@ -290,6 +429,7 @@ function typeGame(ctx) {
     locked = true;
     const i = targets[k];
     ctx.result(i, ok);
+    playSfx(cls === 'ok' ? 'ok' : cls === 'warn' ? 'almost' : 'bad', ctx.combo);
     solveSlot(slot(i), ctx.tokens[i].v, !ok);
     $fb.textContent = msg;
     $fb.className = `feedback ${cls}`;
@@ -310,13 +450,19 @@ function typeGame(ctx) {
       attempts++;
       ctx.buzz($in);
       if (attempts >= 3) complete(false, tr('Правильный ответ: {w}', { w: word }), 'bad');
-      else { $fb.textContent = tr('Не то… осталось попыток: {n}', { n: 3 - attempts }); $fb.className = 'feedback bad'; $in.select(); }
+      else {
+        playSfx('bad');
+        $fb.textContent = tr('Не то… осталось попыток: {n}', { n: 3 - attempts });
+        $fb.className = 'feedback bad';
+        $in.select();
+      }
     }
   });
   ctx.controls.querySelector('#hint').onclick = () => {
     if (locked) return;
     const word = ctx.tokens[targets[k]].v;
     hintLen = Math.min(word.length - 1, hintLen + 1);
+    playSfx('hint');
     $in.placeholder = word.slice(0, hintLen) + '…';
     $fb.textContent = tr('Начинается на «{s}»', { s: word.slice(0, hintLen) });
     $fb.className = 'feedback warn';
@@ -384,14 +530,16 @@ function build(ctx) {
       ctx.progress(placed / ctx.total);
       $chips.querySelectorAll('.pulse').forEach((x) => x.classList.remove('pulse'));
       if (pos >= ch.length) {
+        playSfx('chunk');
         $bd.insertAdjacentHTML('beforeend', `<span class="chunk">${rangeHTML(c)}</span>`);
         $bl.innerHTML = '';
         c++;
         ctx.later(step, 450);
-      }
+      } else playSfx('place', pos - 1);
     } else {
       b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
       ctx.buzz();
+      playSfx('bad');
       missed = true;
     }
   });
@@ -400,7 +548,7 @@ function build(ctx) {
     if (expected === undefined) return;
     const n = norm(tokens[expected].v);
     const b = [...$chips.querySelectorAll('.chip:not(.gone)')].find((x) => x.dataset.w === n);
-    if (b) { b.classList.add('pulse'); missed = true; }
+    if (b) { b.classList.add('pulse'); missed = true; playSfx('hint'); }
   };
   step();
 }
@@ -450,5 +598,7 @@ function finish(ctx) {
     </div>`;
   ctx.view.append(wrap);
   wrap.querySelector('#again').onclick = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+  playSfx(['meh', 'mild', 'good', 'win'][stars]);
+  if (newRecord) playSfx('record');
   if (stars === 3 && (md.scored || ctx.mode === 'l1')) confetti();
 }

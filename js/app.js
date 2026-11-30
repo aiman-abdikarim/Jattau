@@ -2,13 +2,16 @@
 import { ensureSeed } from './store.js';
 import { icons, closeAllSheets } from './ui.js';
 import { uiLang, setUiLang, translateDOM, t } from './i18n.js';
-import { renderReaderList, renderLesson } from './reader.js';
+import { renderReaderList, renderSection, renderAuthor, renderLesson } from './reader.js';
 import { renderEditorList, renderCompose, renderMark } from './editor.js';
 import { renderPlay } from './games.js';
 import { renderStats } from './stats.js';
+import { initSearch, closeSearch } from './search.js';
 
 const routes = [
   [/^#\/reader\/?$/, renderReaderList, 'reader'],
+  [/^#\/reader\/s\/([\w-]+)$/, renderSection, 'reader'],
+  [/^#\/reader\/a\/([\w-]+)$/, renderAuthor, 'reader'],
   [/^#\/reader\/([\w-]+)$/, renderLesson, 'reader'],
   [/^#\/play\/([\w-]+)\/(\w+)$/, renderPlay, 'play'],
   [/^#\/editor\/?$/, renderEditorList, 'editor'],
@@ -44,7 +47,9 @@ function route() {
   view.classList.add('view-enter');
 
   document.body.classList.toggle('playing', match.tab === 'play');
+  closeSearch();
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === match.tab));
+  document.querySelector('.header-stats')?.classList.toggle('active', match.tab === 'stats');
   if (match.tab !== lastTab || match.tab === 'play') window.scrollTo(0, 0);
   else window.scrollTo(0, 0);
   lastTab = match.tab;
@@ -75,7 +80,9 @@ function applyLang(l) {
 function initShell() {
   const ti = { book: icons.book, pencil: icons.pencil, chart: icons.chart };
   document.querySelectorAll('.tabbar [data-icon]').forEach((el) => (el.innerHTML = ti[el.dataset.icon]));
-  const thIcons = { light: icons.sun, auto: icons.auto, dark: icons.moon };
+  const statsLink = document.querySelector('.header-stats');
+  if (statsLink) statsLink.innerHTML = icons.chart;
+  const thIcons = { light: icons.sun, auto: icons.auto };
   document.querySelectorAll('[data-theme-set]').forEach((b) => {
     b.innerHTML = thIcons[b.dataset.themeSet];
     b.onclick = () => applyTheme(b.dataset.themeSet);
@@ -86,6 +93,7 @@ function initShell() {
   applyLang(uiLang());
   let t = 'auto';
   try { t = localStorage.getItem(THEME_KEY) || 'auto'; } catch {}
+  if (t === 'dark') t = 'auto';
   applyTheme(t);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     let cur = 'auto';
@@ -96,5 +104,6 @@ function initShell() {
 
 ensureSeed();
 initShell();
+initSearch();
 window.addEventListener('hashchange', route);
 route();

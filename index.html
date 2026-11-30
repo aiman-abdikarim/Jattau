@@ -25,6 +25,11 @@
       <span class="brand-mark">🧠</span>
       <span class="brand-text"><b>Jattau</b><small data-i18n>учим тексты наизусть</small></span>
     </a>
+    <form class="header-search" role="search" id="header-search">
+      <span class="header-search-icon" aria-hidden="true"></span>
+      <input id="header-query" type="search" autocomplete="off" enterkeyhint="search" placeholder="Автор или текст" data-i18n-ph="Автор или текст" aria-label="Поиск" data-i18n-aria="Поиск" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="header-results">
+      <div class="header-results glass-strong" id="header-results" role="listbox" hidden></div>
+    </form>
     <div class="top-actions">
       <div class="segmented lang-switch" role="radiogroup" aria-label="Язык интерфейса" data-i18n-aria="Язык интерфейса">
         <button data-lang-set="ru" title="Русский">Рус</button>
@@ -33,8 +38,8 @@
       <div class="segmented theme-switch" role="radiogroup" aria-label="Тема" data-i18n-aria="Тема">
         <button data-theme-set="light" aria-label="Светлая тема" data-i18n-aria="Светлая тема" data-i18n-title="Светлая тема"></button>
         <button data-theme-set="auto" aria-label="Как в системе" data-i18n-aria="Как в системе" data-i18n-title="Как в системе"></button>
-        <button data-theme-set="dark" aria-label="Тёмная тема" data-i18n-aria="Тёмная тема" data-i18n-title="Тёмная тема"></button>
       </div>
+      <a class="header-stats" href="#/stats" aria-label="Статистика" data-i18n-aria="Статистика" data-i18n-title="Статистика" title="Статистика"></a>
     </div>
   </header>
 

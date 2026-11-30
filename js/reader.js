@@ -1,38 +1,18 @@
-// Reader mode: lesson list and lesson page (levels + bonus games).
+// Reader mode: literature catalog, lesson list and lesson page.
 import { getTexts, getText, getSessions, resetTextProgress } from './store.js';
 import { tokenize, previewHTML, wordTokens } from './text.js';
 import { esc, icons, fmtDate, fmtDuration, plural, pct, ringHTML, confirmDialog, toast } from './ui.js';
 import { MODES, LEVELS, GAMES, bestByMode, attemptsByMode, starsFor, starsHTML, mastery, nextLevel } from './modes.js';
 import { t as tr } from './i18n.js';
+import { SECTIONS, authorsIn, getSection, getAuthor } from './literature.js';
 
-export function renderReaderList(view) {
-  const texts = getTexts();
-  if (!texts.length) {
-    view.innerHTML = `
-      <section class="page">
-        <div class="page-head"><div><h1>${tr('Читатель')}</h1><p class="sub">${tr('Учите тексты в формате игры')}</p></div></div>
-        <div class="glass empty">
-          <div class="big">📚</div>
-          <h2>${tr('Уроков пока нет')}</h2>
-          <p class="sub">${tr('Создайте первый текст в редакторе — он сразу появится здесь.')}</p>
-          <a class="btn btn-primary" href="#/editor/new">${icons.plus} ${tr('Создать текст')}</a>
-        </div>
-      </section>`;
-    return;
-  }
-  view.innerHTML = `
-  <section class="page">
-    <div class="page-head">
-      <div><h1>${tr('Читатель')}</h1><p class="sub">${tr('Выберите урок. Четыре уровня — от полного текста до пересказа по памяти.')}</p></div>
-    </div>
-    <div class="grid">
-      ${texts.map((t) => {
-        const m = mastery(t.id);
-        const nx = nextLevel(t.id);
-        const sessions = getSessions(t.id);
-        const last = sessions.length ? Math.max(...sessions.map((s) => s.date)) : null;
-        const words = wordTokens(tokenize(t.content)).length;
-        return `
+function lessonCard(t) {
+  const m = mastery(t.id);
+  const nx = nextLevel(t.id);
+  const sessions = getSessions(t.id);
+  const last = sessions.length ? Math.max(...sessions.map((s) => s.date)) : null;
+  const words = wordTokens(tokenize(t.content)).length;
+  return `
         <a class="card glass card-link" href="#/reader/${t.id}">
           <div class="card-top">
             <h3>${esc(t.title)}</h3>
@@ -47,8 +27,105 @@ export function renderReaderList(view) {
             ${nx ? `<span class="pill accent">${icons.play.replace('<svg', '<svg width="12" height="12"')} ${tr('Уровень {n}', { n: MODES[nx].level })}: ${esc(MODES[nx].name)}</span>` : `<span class="pill green">🏆 ${tr('Все уровни пройдены')}</span>`}
           </div>
         </a>`;
+}
+
+export function renderReaderList(view) {
+  const texts = getTexts();
+  view.innerHTML = `
+  <section class="page">
+    <div class="page-head">
+      <div><h1>${tr('Читатель')}</h1><p class="sub">${tr('Разделы казахской литературы и ваши тексты.')}</p></div>
+    </div>
+    <h2 class="section-title">${tr('Разделы')}</h2>
+    <div class="grid">
+      ${SECTIONS.map((s) => {
+        const n = authorsIn(s.id).length;
+        return `
+        <a class="card glass card-link section-card" href="#/reader/s/${s.id}">
+          <div class="card-top">
+            <h3>${esc(s.title)}</h3>
+            <span class="pill">${plural(n, 'автор', 'автора', 'авторов')}</span>
+          </div>
+          <p class="sub">${esc(s.blurb)}</p>
+        </a>`;
       }).join('')}
     </div>
+    <h2 class="section-title">${tr('Мои тексты')}</h2>
+    ${texts.length ? `<div class="grid">${texts.map(lessonCard).join('')}</div>` : `
+      <div class="glass empty">
+        <div class="big">📚</div>
+        <h2>${tr('Уроков пока нет')}</h2>
+        <p class="sub">${tr('Создайте первый текст в редакторе — он сразу появится здесь.')}</p>
+        <a class="btn btn-primary" href="#/editor/new">${icons.plus} ${tr('Создать текст')}</a>
+      </div>`}
+  </section>`;
+}
+
+export function renderSection(view, sectionId) {
+  const section = getSection(sectionId);
+  if (!section) { location.hash = '#/reader'; return; }
+  const authors = authorsIn(sectionId);
+  view.innerHTML = `
+  <section class="page">
+    <a class="back" href="#/reader">${icons.back} ${tr('Разделы')}</a>
+    <div class="page-head">
+      <div><h1>${esc(section.title)}</h1><p class="sub">${esc(section.blurb)}</p></div>
+    </div>
+    <h2 class="section-title">${tr('Авторы')}</h2>
+    <div class="grid">
+      ${authors.map((a) => {
+        const count = a.poems.length
+          ? `<span class="pill accent">${plural(a.poems.length, 'стихотворение', 'стихотворения', 'стихотворений')}</span>`
+          : `<span class="pill">${tr('Только названия')}</span>`;
+        return `
+        <a class="card glass card-link" href="#/reader/a/${a.id}">
+          <div class="card-top">
+            <h3>${esc(a.name)}</h3>
+            ${count}
+          </div>
+          <div class="meta"><span>${esc(a.years)}</span></div>
+          <p class="preview">${esc(a.bio)}</p>
+        </a>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+export function renderAuthor(view, authorId) {
+  const author = getAuthor(authorId);
+  if (!author) { location.hash = '#/reader'; return; }
+  const poems = author.poems.map((p) => {
+    const text = { id: p.id, title: p.title, content: p.content, marks: {} };
+    return `
+        <a class="card glass card-link" href="#/reader/${p.id}">
+          <div class="card-top"><h3>${esc(p.title)}</h3></div>
+          <p class="preview">${previewHTML(text, 24)}</p>
+          <div class="card-actions"><span class="pill accent">${icons.play.replace('<svg', '<svg width="12" height="12"')} ${tr('Начать')}</span></div>
+        </a>`;
+  }).join('');
+  const titles = author.titles.length
+    ? `<h2 class="section-title">${tr('Известные произведения')}</h2>
+       <div class="glass panel"><ol class="work-list">${author.titles.map((name) => `<li>${esc(name)}</li>`).join('')}</ol></div>`
+    : '';
+  const notice = author.poems.length
+    ? ''
+    : `<div class="glass panel">
+         <p>${esc(tr(author.rights ? 'Полный текст этого автора в приложение не входит: произведения охраняются авторским правом.' : 'Короткого полного стихотворения в сборнике нет. Ниже — названия.'))}</p>
+         <div class="row-actions" style="margin-top:14px"><a class="btn btn-primary" href="#/editor/new">${icons.plus} ${tr('Создать текст')}</a></div>
+       </div>`;
+  view.innerHTML = `
+  <section class="page">
+    <a class="back" href="#/reader/s/${author.sectionId}">${icons.back} ${tr('Авторы')}</a>
+    <div class="page-head">
+      <div>
+        <h1>${esc(author.name)}</h1>
+        <p class="sub">${esc(author.years)}</p>
+        <p style="margin-top:10px">${esc(author.bio)}</p>
+      </div>
+    </div>
+    ${notice}
+    ${author.poems.length ? `<h2 class="section-title">${tr('Стихотворения')}</h2><div class="grid">${poems}</div>` : ''}
+    ${titles}
   </section>`;
 }
 
@@ -83,7 +160,7 @@ export function renderLesson(view, id) {
 
   view.innerHTML = `
   <section class="page">
-    <a class="back" href="#/reader">${icons.back} ${tr('Уроки')}</a>
+    <a class="back" href="${t.authorId ? `#/reader/a/${t.authorId}` : '#/reader'}">${icons.back} ${t.authorId ? tr('Стихотворения') : tr('Уроки')}</a>
     <div class="lesson-hero">
       <div>
         <h1>${esc(t.title)}</h1>

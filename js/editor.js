@@ -2,7 +2,7 @@
 import { getTexts, getText, saveText, deleteText, snapshotText, restoreText, uid, exportData, importData, resetWordStats } from './store.js';
 import { tokenize, textHTML, hintHTML, previewHTML, remapMarks, norm, isStopWord, wordTokens, textLang } from './text.js';
 import { esc, icons, toast, openSheet, confirmDialog, fmtDate, plural, shuffle } from './ui.js';
-import { searchEmoji, matchWord, englishFor } from './emoji.js';
+import { searchEmoji, matchWord, englishFor, autoEmojiMarks } from './emoji.js';
 import { searchImages, fileToDataURL, isImageURL } from './media.js';
 import { openPhotoSheet } from './ocr.js';
 import { t as tr } from './i18n.js';
@@ -187,34 +187,15 @@ export function renderCompose(view, id, { photo = false } = {}) {
 const langOf = (tokens) => textLang(tokens.map((t) => t.v).join(''));
 
 function candidates(tokens, marks, lang) {
-  const min = lang === 'kk' ? 2 : 3; // Kazakh has meaningful 2-letter roots: ай, су, үй, ит
+  const min = lang === 'kk' ? 2 : 3;
   return wordTokens(tokens).filter((t) => !marks[t.i] && t.v.length >= min && !isStopWord(t.v) && !/^\d+$/.test(t.v));
 }
 
-// Pick `count` items spread evenly through the text, preferring higher score.
 function pickSpread(items, count) {
   if (items.length <= count) return items;
   const sorted = [...items].sort((a, b) => b.score - a.score);
   const chosen = sorted.slice(0, count);
   return chosen.sort((a, b) => a.tok.i - b.tok.i);
-}
-
-export function autoEmojiMarks(tokens, marks, density) {
-  const out = { ...marks };
-  const total = wordTokens(tokens).length;
-  const want = Math.max(1, Math.round(total * density));
-  const lang = langOf(tokens);
-  const seen = new Set();
-  const items = [];
-  for (const tok of candidates(tokens, marks, lang)) {
-    const m = matchWord(tok.v, lang);
-    if (!m) continue;
-    const n = norm(tok.v);
-    items.push({ tok, emoji: m.emoji, score: (seen.has(n) ? 0 : 10) + tok.v.length });
-    seen.add(n);
-  }
-  for (const it of pickSpread(items, want)) out[it.tok.i] = { type: 'emoji', value: it.emoji };
-  return out;
 }
 
 function openAutoSheet(text, tokens, onDone) {

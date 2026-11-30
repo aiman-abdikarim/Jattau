@@ -2,6 +2,7 @@
 import { tokenize, norm } from './text.js';
 import { toast } from './ui.js';
 import { t as tr } from './i18n.js';
+import { getCatalogText } from './literature.js';
 
 const KEY = 'jattau.data.v1';
 const blank = () => ({ texts: [], sessions: [], wordStats: {}, seeded: false });
@@ -29,7 +30,9 @@ export function save() {
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 export const getTexts = () => [...data.texts].sort((a, b) => b.updatedAt - a.updatedAt);
-export const getText = (id) => data.texts.find((t) => t.id === id);
+
+/** User copy wins. Otherwise a built-in catalog text, returned as a fresh object. */
+export const getText = (id) => data.texts.find((t) => t.id === id) || getCatalogText(id);
 
 export function saveText(t) {
   t.updatedAt = Date.now();

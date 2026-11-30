@@ -1,5 +1,5 @@
 // Emoji catalogue with Russian + English keywords, search and auto-matching.
-import { norm } from './text.js';
+import { norm, isStopWord, wordTokens, textLang } from './text.js';
 
 const RAW = `
 😀 улыбка радость смех веселье счастье smile happy
@@ -716,4 +716,38 @@ export function matchWord(word, lang) {
 // English keyword for better image search.
 export function englishFor(word, lang) {
   return matchWord(word, lang)?.en || null;
+}
+
+const langOf = (tokens) => textLang(tokens.map((t) => t.v).join(''));
+
+function candidates(tokens, marks, lang) {
+  const min = lang === 'kk' ? 2 : 3;
+  return wordTokens(tokens).filter((t) => !marks[t.i] && t.v.length >= min && !isStopWord(t.v) && !/^\d+$/.test(t.v));
+}
+
+/** Pick `count` items spread through the text, preferring a higher score. */
+function pickSpread(items, count) {
+  if (items.length <= count) return items;
+  const sorted = [...items].sort((a, b) => b.score - a.score);
+  const chosen = sorted.slice(0, count);
+  return chosen.sort((a, b) => a.tok.i - b.tok.i);
+}
+
+/** Replace a share of content words with emoji hints. Density 1 marks every matched word. */
+export function autoEmojiMarks(tokens, marks = {}, density = 1) {
+  const out = { ...marks };
+  const total = wordTokens(tokens).length;
+  const want = Math.max(1, Math.round(total * density));
+  const lang = langOf(tokens);
+  const seen = new Set();
+  const items = [];
+  for (const tok of candidates(tokens, marks, lang)) {
+    const m = matchWord(tok.v, lang);
+    if (!m) continue;
+    const n = norm(tok.v);
+    items.push({ tok, emoji: m.emoji, score: (seen.has(n) ? 0 : 10) + tok.v.length });
+    seen.add(n);
+  }
+  for (const it of pickSpread(items, want)) out[it.tok.i] = { type: 'emoji', value: it.emoji };
+  return out;
 }
