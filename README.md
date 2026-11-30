@@ -4,6 +4,8 @@
 
 Интерфейс на русском и казахском (переключатель «Рус / Қаз» в шапке, переводы в `js/i18n.js`).
 
+Опубликованный сайт: [https://aiman-abdikarim.github.io/Jattau/](https://aiman-abdikarim.github.io/Jattau/)
+
 ## Запуск
 
 ```bash
