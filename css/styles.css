@@ -783,6 +783,40 @@ button.w { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 .photo-drop.over, .photo-drop:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
 .photo-drop video, .photo-drop img { width: 100%; height: 100%; max-height: 336px; object-fit: contain; display: block; }
+.crop-stage {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  line-height: 0;
+}
+.photo-drop .crop-stage img { width: auto; height: auto; max-width: 100%; max-height: 336px; -webkit-user-drag: none; pointer-events: none; }
+.crop-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+  cursor: move;
+}
+.crop-handle { position: absolute; width: 24px; height: 24px; }
+.crop-handle::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+.crop-handle[data-h="nw"] { top: -2px; left: -2px; cursor: nwse-resize; }
+.crop-handle[data-h="se"] { bottom: -2px; right: -2px; cursor: nwse-resize; }
+.crop-handle[data-h="ne"] { top: -2px; right: -2px; cursor: nesw-resize; }
+.crop-handle[data-h="sw"] { bottom: -2px; left: -2px; cursor: nesw-resize; }
+.crop-handle[data-h="n"] { top: -2px; left: calc(50% - 12px); cursor: ns-resize; }
+.crop-handle[data-h="s"] { bottom: -2px; left: calc(50% - 12px); cursor: ns-resize; }
+.crop-handle[data-h="w"] { left: -2px; top: calc(50% - 12px); cursor: ew-resize; }
+.crop-handle[data-h="e"] { right: -2px; top: calc(50% - 12px); cursor: ew-resize; }
+@media (pointer: coarse) {
+  .crop-handle { width: 32px; height: 32px; }
+  .crop-handle::after { inset: 10px; }
+  .crop-handle[data-h="n"], .crop-handle[data-h="s"] { left: calc(50% - 16px); }
+  .crop-handle[data-h="w"], .crop-handle[data-h="e"] { top: calc(50% - 16px); }
+}
+.crop-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .photo-placeholder { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 24px; }
 .photo-placeholder .big { font-size: 48px; line-height: 1; }
 #lang { grid-auto-columns: auto; overflow-x: auto; }

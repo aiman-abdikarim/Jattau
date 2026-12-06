@@ -1,6 +1,7 @@
 // Text from camera / photo: capture or pick an image, recognise it with Tesseract.js (loaded on demand).
 import { esc, icons, openSheet, toast } from './ui.js';
 import { t as tr, uiLang } from './i18n.js';
+import { createCropper, FULL_FRAME } from './crop.js';
 
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 
@@ -31,19 +32,27 @@ async function getWorker(langs) {
   return worker;
 }
 
-// Downscale big photos and convert to grayscale — faster and usually more accurate.
-function prepareImage(src) {
+/** Longest side of the image passed to Tesseract, px. */
+const MAX_OCR_SIDE = 2400;
+/** Small crops are enlarged at most this much: Tesseract reads tiny glyphs poorly. */
+const MAX_UPSCALE = 2;
+
+// Cut out the crop frame (fractions 0..1), fit it to MAX_OCR_SIDE and convert to grayscale — faster and usually more accurate.
+function prepareImage(src, crop = FULL_FRAME) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const max = 2400;
-      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const sx = crop.x * img.naturalWidth;
+      const sy = crop.y * img.naturalHeight;
+      const sw = Math.max(1, crop.w * img.naturalWidth);
+      const sh = Math.max(1, crop.h * img.naturalHeight);
+      const s = Math.min(MAX_UPSCALE, MAX_OCR_SIDE / Math.max(sw, sh));
       const c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * s);
-      c.height = Math.round(img.naturalHeight * s);
+      c.width = Math.max(1, Math.round(sw * s));
+      c.height = Math.max(1, Math.round(sh * s));
       const g = c.getContext('2d');
       g.filter = 'grayscale(1) contrast(1.25)';
-      g.drawImage(img, 0, 0, c.width, c.height);
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
       resolve(c);
     };
     img.onerror = () => reject(new Error('bad image'));
@@ -70,12 +79,16 @@ export function openPhotoSheet({ onText }) {
   body.innerHTML = `
     <div class="photo-drop" id="drop" tabindex="0">
       <video id="video" playsinline muted hidden></video>
-      <img id="preview" alt="" hidden>
+      <div class="crop-stage" id="stage" hidden><img id="preview" alt="" draggable="false"></div>
       <div class="photo-placeholder" id="ph">
         <div class="big">📷</div>
         <b>${tr('Сфотографируйте страницу с текстом')}</b>
         <span class="fine">${tr('или выберите фото, перетащите его сюда, вставьте ⌘V / Ctrl+V')}</span>
       </div>
+    </div>
+    <div class="crop-bar" id="crop-bar" hidden>
+      <span class="fine">${tr('Выделите рамкой область с нужным текстом')}</span>
+      <button class="btn btn-ghost btn-sm" id="crop-reset">${tr('Весь кадр')}</button>
     </div>
     <div class="row-actions center">
       ${canLive
@@ -108,15 +121,21 @@ export function openPhotoSheet({ onText }) {
 
   const $video = body.querySelector('#video');
   const $preview = body.querySelector('#preview');
+  const $stage = body.querySelector('#stage');
+  const $cropBar = body.querySelector('#crop-bar');
   const $ph = body.querySelector('#ph');
   const $go = body.querySelector('#go');
+  const cropper = createCropper($stage);
+  body.querySelector('#crop-reset').addEventListener('click', () => cropper.reset());
 
   function setImage(src) {
     stopStream();
     imageSrc = src;
     $video.hidden = true;
     $preview.src = src;
-    $preview.hidden = false;
+    $stage.hidden = false;
+    $cropBar.hidden = false;
+    cropper.reset();
     $ph.hidden = true;
     $go.disabled = false;
     body.querySelector('#shot')?.setAttribute('hidden', '');
@@ -137,7 +156,8 @@ export function openPhotoSheet({ onText }) {
       $video.srcObject = stream;
       await $video.play();
       $video.hidden = false;
-      $preview.hidden = true;
+      $stage.hidden = true;
+      $cropBar.hidden = true;
       $ph.hidden = true;
       body.querySelector('#shot').hidden = false;
     } catch {
@@ -194,7 +214,7 @@ export function openPhotoSheet({ onText }) {
     };
     try {
       $status.textContent = tr('Загружаем распознаватель…');
-      const [w, canvas] = await Promise.all([getWorker(langs), prepareImage(imageSrc)]);
+      const [w, canvas] = await Promise.all([getWorker(langs), prepareImage(imageSrc, cropper.get())]);
       const { data } = await w.recognize(canvas);
       const text = cleanOcrText(data.text || '', body.querySelector('#keep').checked);
       if (!text) {
