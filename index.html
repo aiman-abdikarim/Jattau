@@ -8,6 +8,11 @@
   <title>Jattau — выучи текст</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/npm/gsap@3.15.1/index.js">
+  <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/npm/gsap@3.15.1/ScrollTrigger.js">
+  <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/npm/gsap@3.15.1/SplitText.js">
+  <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/npm/gsap@3.15.1/Flip.js">
+  <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/npm/gsap@3.15.1/CustomEase.js">
   <script>
     (function () {
       try {
@@ -46,6 +51,7 @@
   <main id="view" class="view"></main>
 
   <nav class="tabbar glass" aria-label="Разделы" data-i18n-aria="Разделы">
+    <span class="tab-indicator" aria-hidden="true" hidden></span>
     <a href="#/reader" data-tab="reader"><span class="ti" data-icon="book"></span><span data-i18n>Читатель</span></a>
     <a href="#/editor" data-tab="editor"><span class="ti" data-icon="pencil"></span><span data-i18n>Редактор</span></a>
     <a href="#/stats" data-tab="stats"><span class="ti" data-icon="chart"></span><span data-i18n>Статистика</span></a>

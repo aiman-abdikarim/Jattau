@@ -6,6 +6,7 @@ import { esc, icons } from './ui.js';
 import { t as tr } from './i18n.js';
 
 const MIN_QUERY = 2;
+const NARROW_SEARCH = '(max-width: 760px)';
 const AUTHOR_LIMIT = 6;
 const TEXT_LIMIT = 8;
 
@@ -105,10 +106,24 @@ function paintActive() {
   input.setAttribute('aria-activedescendant', rows[active]?.id || '');
 }
 
+function narrowSearch() {
+  return window.matchMedia(NARROW_SEARCH).matches;
+}
+
+function expandSearch() {
+  if (!narrowSearch() || !form) return;
+  form.classList.add('is-open');
+}
+
+export function collapseSearch() {
+  form?.classList.remove('is-open');
+}
+
 function openHit(row) {
   if (!row) return;
   const href = row.getAttribute('href');
   closeSearch();
+  collapseSearch();
   input.blur();
   if (location.hash !== href) location.hash = href;
 }
@@ -164,7 +179,10 @@ export function initSearch() {
     openHit(hits()[active] || hits()[0]);
   });
   input.addEventListener('input', render);
-  input.addEventListener('focus', render);
+  input.addEventListener('focus', () => {
+    expandSearch();
+    render();
+  });
   input.addEventListener('keydown', (event) => {
     const rows = hits();
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -175,6 +193,7 @@ export function initSearch() {
       paintActive();
     } else if (event.key === 'Escape') {
       closeSearch();
+      collapseSearch();
       input.blur();
     }
   });
@@ -193,6 +212,8 @@ export function initSearch() {
     openHit(row);
   });
   document.addEventListener('pointerdown', (event) => {
-    if (!form.contains(event.target)) closeSearch();
+    if (form.contains(event.target)) return;
+    closeSearch();
+    collapseSearch();
   });
 }

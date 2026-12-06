@@ -6,7 +6,10 @@ import { renderReaderList, renderSection, renderAuthor, renderLesson } from './r
 import { renderEditorList, renderCompose, renderMark } from './editor.js';
 import { renderPlay } from './games.js';
 import { renderStats } from './stats.js';
-import { initSearch, closeSearch } from './search.js';
+import { initSearch, closeSearch, collapseSearch } from './search.js';
+import { motionReady, enterView, leaveView, moveTabIndicator, themeTransition } from './motion.js';
+
+const MOTION_WAIT_MS = 1200;
 
 const routes = [
   [/^#\/reader\/?$/, renderReaderList, 'reader'],
@@ -36,6 +39,7 @@ function route() {
 
   try { cleanup?.(); } catch {}
   cleanup = null;
+  leaveView();
   closeAllSheets();
 
   // fresh <main> so listeners from the previous view are dropped
@@ -48,6 +52,7 @@ function route() {
 
   document.body.classList.toggle('playing', match.tab === 'play');
   closeSearch();
+  collapseSearch();
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === match.tab));
   document.querySelector('.header-stats')?.classList.toggle('active', match.tab === 'stats');
   if (match.tab !== lastTab || match.tab === 'play') window.scrollTo(0, 0);
@@ -56,6 +61,8 @@ function route() {
 
   const r = match.fn(view, ...match.params);
   if (typeof r === 'function') cleanup = r;
+  enterView(view);
+  moveTabIndicator();
 }
 
 // ---------- theme ----------
@@ -85,7 +92,7 @@ function initShell() {
   const thIcons = { light: icons.sun, auto: icons.auto };
   document.querySelectorAll('[data-theme-set]').forEach((b) => {
     b.innerHTML = thIcons[b.dataset.themeSet];
-    b.onclick = () => applyTheme(b.dataset.themeSet);
+    b.onclick = () => themeTransition(b, () => applyTheme(b.dataset.themeSet));
   });
   document.querySelectorAll('[data-lang-set]').forEach((b) => {
     b.onclick = () => { if (b.dataset.langSet !== uiLang()) { applyLang(b.dataset.langSet); route(); } };
@@ -106,4 +113,5 @@ ensureSeed();
 initShell();
 initSearch();
 window.addEventListener('hashchange', route);
+await motionReady(MOTION_WAIT_MS);
 route();
