@@ -8,6 +8,7 @@ import { renderPlay } from './games.js';
 import { renderStats } from './stats.js';
 import { initSearch, closeSearch, collapseSearch } from './search.js';
 import { motionReady, enterView, leaveView, moveTabIndicator, themeTransition } from './motion.js';
+import { initTour, autoStartTour } from './tour.js';
 
 const MOTION_WAIT_MS = 1200;
 
@@ -63,6 +64,7 @@ function route() {
   if (typeof r === 'function') cleanup = r;
   enterView(view);
   moveTabIndicator();
+  autoStartTour();
 }
 
 // ---------- theme ----------
@@ -112,6 +114,7 @@ function initShell() {
 ensureSeed();
 initShell();
 initSearch();
+initTour();
 window.addEventListener('hashchange', route);
 await motionReady(MOTION_WAIT_MS);
 route();

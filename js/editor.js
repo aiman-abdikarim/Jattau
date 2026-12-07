@@ -1,7 +1,7 @@
 // Editor mode: list texts, compose/edit text, mark words with emoji / images / blanks, auto-replace.
 import { getTexts, getText, saveText, deleteText, snapshotText, restoreText, uid, exportData, importData, resetWordStats } from './store.js';
 import { tokenize, textHTML, hintHTML, previewHTML, remapMarks, norm, isStopWord, wordTokens, textLang } from './text.js';
-import { esc, icons, toast, openSheet, confirmDialog, fmtDate, plural, shuffle } from './ui.js';
+import { esc, icons, toast, openSheet, confirmDialog, fmtDate, plural, shuffle, tourButtonHTML } from './ui.js';
 import { searchEmoji, matchWord, englishFor, autoEmojiMarks } from './emoji.js';
 import { searchImages, fileToDataURL, isImageURL } from './media.js';
 import { openPhotoSheet } from './ocr.js';
@@ -15,8 +15,9 @@ export function renderEditorList(view) {
     <div class="page-head">
       <div><h1>${tr('Редактор')}</h1><p class="sub">${tr('Добавьте текст и замените ключевые слова эмодзи, картинками или пропусками')}</p></div>
       <div class="head-actions">
-        <a class="btn" href="#/editor/photo">${icons.camera}<span>${tr('С фото')}</span></a>
-        <a class="btn btn-primary" href="#/editor/new">${icons.plus}<span>${tr('Новый текст')}</span></a>
+        ${tourButtonHTML('editor')}
+        <a class="btn" href="#/editor/photo" data-tour="editor-photo">${icons.camera}<span>${tr('С фото')}</span></a>
+        <a class="btn btn-primary" href="#/editor/new" data-tour="editor-new">${icons.plus}<span>${tr('Новый текст')}</span></a>
       </div>
     </div>
     ${texts.length ? `<div class="grid">${texts.map(cardHTML).join('')}</div>` : `
@@ -29,7 +30,7 @@ export function renderEditorList(view) {
           <a class="btn btn-primary" href="#/editor/new">${icons.plus} ${tr('Добавить текст')}</a>
         </div>
       </div>`}
-    <div class="row-actions">
+    <div class="row-actions" data-tour="backup">
       <button class="btn btn-ghost btn-sm" data-act="export">${icons.download} ${tr('Экспорт')}</button>
       <label class="btn btn-ghost btn-sm">${icons.upload} ${tr('Импорт')}<input type="file" accept="application/json,.json" hidden data-act="import"></label>
     </div>
@@ -76,12 +77,12 @@ function freshView(view) {
   return v;
 }
 
-function cardHTML(t) {
+function cardHTML(t, index) {
   const tokens = tokenize(t.content);
   const words = wordTokens(tokens).length;
   const marks = Object.keys(t.marks || {}).length;
   return `
-  <article class="card glass">
+  <article class="card glass"${index === 0 ? ' data-tour="editor-card"' : ''}>
     <h3>${esc(t.title)}</h3>
     <p class="preview">${previewHTML(t, 30)}</p>
     <div class="meta"><span>📝 ${plural(words, 'слово', 'слова', 'слов')}</span><span>✨ ${plural(marks, 'подсказка', 'подсказки', 'подсказок')}</span><span>🕐 ${fmtDate(t.updatedAt)}</span></div>
@@ -321,12 +322,12 @@ export function renderMark(view, id) {
     <div class="page-head">
       <div><h1>${esc(text.title)}</h1><p class="sub">${tr('Нажмите на слово, чтобы заменить его эмодзи, картинкой или скрыть')}</p></div>
       <div class="head-actions">
-        <button class="btn" id="auto">${icons.sparkles} ${tr('Авто-замена')}</button>
+        <button class="btn" id="auto" data-tour="auto">${icons.sparkles} ${tr('Авто-замена')}</button>
         <a class="btn" href="#/editor/${id}/text">${icons.edit} ${tr('Текст')}</a>
-        <a class="btn btn-primary" href="#/reader/${id}">${icons.play} ${tr('Учить')}</a>
+        <a class="btn btn-primary" href="#/reader/${id}" data-tour="learn">${icons.play} ${tr('Учить')}</a>
       </div>
     </div>
-    <div class="glass reading editor-text" id="text"></div>
+    <div class="glass reading editor-text" id="text" data-tour="mark-text"></div>
     <div class="row-actions" style="justify-content:space-between">
       <span class="pill" id="info"></span>
       <button class="btn btn-ghost btn-sm btn-danger" id="clear">${icons.trash} ${tr('Убрать все подсказки')}</button>
